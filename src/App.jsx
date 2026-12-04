@@ -1,0 +1,266 @@
+import { useEffect, useState } from "react";
+
+const API_BASE = "http://localhost:3031/api";
+
+const boxStyle = {
+  background: "#18181b",
+  border: "1px solid #3f3f46",
+  borderRadius: "10px",
+  padding: "16px",
+  marginBottom: "18px",
+};
+
+const inputStyle = {
+  padding: "8px 10px",
+  borderRadius: "6px",
+  border: "1px solid #52525b",
+  background: "#27272a",
+  color: "#fff",
+  flex: 1,
+};
+
+const btnStyle = {
+  padding: "8px 14px",
+  borderRadius: "6px",
+  border: "none",
+  background: "#2563eb",
+  color: "#fff",
+  cursor: "pointer",
+  fontWeight: "600",
+};
+
+const delBtnStyle = {
+  padding: "5px 10px",
+  borderRadius: "6px",
+  border: "1px solid #ef4444",
+  background: "transparent",
+  color: "#fca5a5",
+  cursor: "pointer",
+};
+
+export default function App() {
+  const [users, setUsers] = useState([]);
+  const [products, setProducts] = useState([]);
+  const [error, setError] = useState("");
+  const [statusMsg, setStatusMsg] = useState("");
+
+  const [userName, setUserName] = useState("");
+  const [userEmail, setUserEmail] = useState("");
+
+  const [productName, setProductName] = useState("");
+  const [productPrice, setProductPrice] = useState("");
+
+  const loadUsers = () => {
+    fetch(`${API_BASE}/users`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`Users HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => setUsers(Array.isArray(data) ? data : []))
+      .catch((err) => setError(err.message));
+  };
+
+  const loadProducts = () => {
+    fetch(`${API_BASE}/products`)
+      .then((res) => {
+        if (!res.ok) throw new Error(`Products HTTP ${res.status}`);
+        return res.json();
+      })
+      .then((data) => setProducts(Array.isArray(data) ? data : []))
+      .catch(() => {});
+  };
+
+  useEffect(() => {
+    loadUsers();
+    loadProducts();
+  }, []);
+
+  const handleAddUser = async (e) => {
+    e.preventDefault();
+    setError("");
+    setStatusMsg("");
+
+    try {
+      const res = await fetch(`${API_BASE}/users`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: userName, email: userEmail }),
+      });
+      if (!res.ok) throw new Error(`Add User failed (HTTP ${res.status})`);
+
+      setUserName("");
+      setUserEmail("");
+      setStatusMsg("User added successfully!");
+      loadUsers();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDeleteUser = async (id) => {
+    if (id == null) return setError("User ID missing");
+    setError("");
+    setStatusMsg("");
+
+    try {
+      const res = await fetch(`${API_BASE}/users/${id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error(`Delete User failed (HTTP ${res.status})`);
+
+      setStatusMsg("User deleted successfully!");
+      loadUsers();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleAddProduct = async (e) => {
+    e.preventDefault();
+    setError("");
+    setStatusMsg("");
+
+    try {
+      const res = await fetch(`${API_BASE}/products`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: productName,
+          price: Number(productPrice),
+        }),
+      });
+      if (!res.ok) throw new Error(`Add Product failed (HTTP ${res.status})`);
+
+      setProductName("");
+      setProductPrice("");
+      setStatusMsg("Product added successfully!");
+      loadProducts();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDeleteProduct = async (id) => {
+    if (id == null) return setError("Product ID missing");
+    setError("");
+    setStatusMsg("");
+
+    try {
+      const res = await fetch(`${API_BASE}/products/${id}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error(`Delete Product failed (HTTP ${res.status})`);
+
+      setStatusMsg("Product deleted successfully!");
+      loadProducts();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  return (
+    <div style={{ padding: "24px", fontFamily: "sans-serif", maxWidth: "720px", margin: "0 auto" }}>
+      <h1 style={{ marginBottom: "16px" }}>Ecommerce Store</h1>
+      {statusMsg && <p style={{ color: "#4ade80", fontWeight: "600" }}>{statusMsg}</p>}
+      {error && <p style={{ color: "#f87171", fontWeight: "600" }}>Error: {error}</p>}
+
+      <div style={boxStyle}>
+        <h2 style={{ marginTop: 0 }}>Add User</h2>
+        <form onSubmit={handleAddUser} style={{ display: "flex", gap: "8px" }}>
+          <input
+            type="text"
+            placeholder="Name"
+            value={userName}
+            onChange={(e) => setUserName(e.target.value)}
+            style={inputStyle}
+            required
+          />
+          <input
+            type="email"
+            placeholder="Email"
+            value={userEmail}
+            onChange={(e) => setUserEmail(e.target.value)}
+            style={inputStyle}
+            required
+          />
+          <button type="submit" style={btnStyle}>Add User</button>
+        </form>
+      </div>
+
+      <div style={boxStyle}>
+        <h2 style={{ marginTop: 0 }}>Users ({users.length})</h2>
+        <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+          {users.map((u, idx) => {
+            const id = u.userId ?? u.id;
+            return (
+              <li
+                key={id ?? idx}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "8px 0",
+                  borderBottom: "1px solid #27272a",
+                }}
+              >
+                <span>{u.name ?? u.username} — {u.email}</span>
+                <button type="button" style={delBtnStyle} onClick={() => handleDeleteUser(id)}>
+                  Delete
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <div style={boxStyle}>
+        <h2 style={{ marginTop: 0 }}>Add Product</h2>
+        <form onSubmit={handleAddProduct} style={{ display: "flex", gap: "8px" }}>
+          <input
+            type="text"
+            placeholder="Product Name"
+            value={productName}
+            onChange={(e) => setProductName(e.target.value)}
+            style={inputStyle}
+            required
+          />
+          <input
+            type="number"
+            placeholder="Price"
+            value={productPrice}
+            onChange={(e) => setProductPrice(e.target.value)}
+            style={inputStyle}
+            required
+          />
+          <button type="submit" style={btnStyle}>Add Product</button>
+        </form>
+      </div>
+
+      <div style={boxStyle}>
+        <h2 style={{ marginTop: 0 }}>Products ({products.length})</h2>
+        <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+          {products.map((p, idx) => {
+            const id = p.productId ?? p.id;
+            return (
+              <li
+                key={id ?? idx}
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "8px 0",
+                  borderBottom: "1px solid #27272a",
+                }}
+              >
+                <span>{p.name ?? p.productName} {p.price ? `— ₹${p.price}` : ""}</span>
+                <button type="button" style={delBtnStyle} onClick={() => handleDeleteProduct(id)}>
+                  Delete
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </div>
+  );
+}
