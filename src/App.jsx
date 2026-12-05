@@ -29,6 +29,34 @@ const btnStyle = {
   fontWeight: "600",
 };
 
+const editBtnStyle = {
+  padding: "5px 10px",
+  borderRadius: "6px",
+  border: "1px solid #38bdf8",
+  background: "transparent",
+  color: "#7dd3fc",
+  cursor: "pointer",
+};
+
+const saveBtnStyle = {
+  padding: "5px 10px",
+  borderRadius: "6px",
+  border: "none",
+  background: "#16a34a",
+  color: "#fff",
+  cursor: "pointer",
+  fontWeight: "600",
+};
+
+const cancelBtnStyle = {
+  padding: "5px 10px",
+  borderRadius: "6px",
+  border: "1px solid #71717a",
+  background: "transparent",
+  color: "#d4d4d8",
+  cursor: "pointer",
+};
+
 const wishBtnStyle = {
   padding: "5px 10px",
   borderRadius: "6px",
@@ -58,8 +86,16 @@ export default function App() {
   const [userName, setUserName] = useState("");
   const [userEmail, setUserEmail] = useState("");
 
+  const [editingUserId, setEditingUserId] = useState(null);
+  const [editUserName, setEditUserName] = useState("");
+  const [editUserEmail, setEditUserEmail] = useState("");
+
   const [productName, setProductName] = useState("");
   const [productPrice, setProductPrice] = useState("");
+
+  const [editingProductId, setEditingProductId] = useState(null);
+  const [editProductName, setEditProductName] = useState("");
+  const [editProductPrice, setEditProductPrice] = useState("");
 
   const loadUsers = () => {
     fetch(`${API_BASE}/users`)
@@ -108,6 +144,36 @@ export default function App() {
     }
   };
 
+  const startEditUser = (u) => {
+    const id = u.userId ?? u.id;
+    setEditingUserId(id);
+    setEditUserName(u.name ?? u.username ?? "");
+    setEditUserEmail(u.email ?? "");
+    setError("");
+    setStatusMsg("");
+  };
+
+  const handleUpdateUser = async (id) => {
+    if (id == null) return setError("User ID missing");
+    setError("");
+    setStatusMsg("");
+
+    try {
+      const res = await fetch(`${API_BASE}/users/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: editUserName, email: editUserEmail }),
+      });
+      if (!res.ok) throw new Error(`Update User failed (HTTP ${res.status})`);
+
+      setEditingUserId(null);
+      setStatusMsg("User updated successfully!");
+      loadUsers();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const handleDeleteUser = async (id) => {
     if (id == null) return setError("User ID missing");
     setError("");
@@ -119,6 +185,7 @@ export default function App() {
       });
       if (!res.ok) throw new Error(`Delete User failed (HTTP ${res.status})`);
 
+      if (editingUserId === id) setEditingUserId(null);
       setStatusMsg("User deleted successfully!");
       loadUsers();
     } catch (err) {
@@ -151,6 +218,47 @@ export default function App() {
     }
   };
 
+  const startEditProduct = (p) => {
+    const id = p.productId ?? p.id;
+    setEditingProductId(id);
+    setEditProductName(p.name ?? p.productName ?? "");
+    setEditProductPrice(p.price ?? "");
+    setError("");
+    setStatusMsg("");
+  };
+
+  const handleUpdateProduct = async (id) => {
+    if (id == null) return setError("Product ID missing");
+    setError("");
+    setStatusMsg("");
+
+    try {
+      const updatedPrice = Number(editProductPrice);
+      const res = await fetch(`${API_BASE}/products/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: editProductName,
+          price: updatedPrice,
+        }),
+      });
+      if (!res.ok) throw new Error(`Update Product failed (HTTP ${res.status})`);
+
+      setEditingProductId(null);
+      setWishlist((prev) =>
+        prev.map((item) =>
+          (item.productId ?? item.id) === id
+            ? { ...item, name: editProductName, productName: editProductName, price: updatedPrice }
+            : item
+        )
+      );
+      setStatusMsg("Product updated successfully!");
+      loadProducts();
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const handleDeleteProduct = async (id) => {
     if (id == null) return setError("Product ID missing");
     setError("");
@@ -162,6 +270,7 @@ export default function App() {
       });
       if (!res.ok) throw new Error(`Delete Product failed (HTTP ${res.status})`);
 
+      if (editingProductId === id) setEditingProductId(null);
       setStatusMsg("Product deleted successfully!");
       setWishlist((prev) => prev.filter((item) => (item.productId ?? item.id) !== id));
       loadProducts();
@@ -242,6 +351,7 @@ export default function App() {
         <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
           {filteredUsers.map((u, idx) => {
             const id = u.userId ?? u.id;
+            const isEditing = editingUserId === id;
             return (
               <li
                 key={id ?? idx}
@@ -249,14 +359,47 @@ export default function App() {
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
+                  gap: "8px",
                   padding: "8px 0",
                   borderBottom: "1px solid #27272a",
                 }}
               >
-                <span>{u.name ?? u.username} — {u.email}</span>
-                <button type="button" style={delBtnStyle} onClick={() => handleDeleteUser(id)}>
-                  Delete
-                </button>
+                {isEditing ? (
+                  <>
+                    <input
+                      type="text"
+                      value={editUserName}
+                      onChange={(e) => setEditUserName(e.target.value)}
+                      style={inputStyle}
+                    />
+                    <input
+                      type="email"
+                      value={editUserEmail}
+                      onChange={(e) => setEditUserEmail(e.target.value)}
+                      style={inputStyle}
+                    />
+                    <div style={{ display: "flex", gap: "6px" }}>
+                      <button type="button" style={saveBtnStyle} onClick={() => handleUpdateUser(id)}>
+                        Save
+                      </button>
+                      <button type="button" style={cancelBtnStyle} onClick={() => setEditingUserId(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <span>{u.name ?? u.username} — {u.email}</span>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <button type="button" style={editBtnStyle} onClick={() => startEditUser(u)}>
+                        Edit
+                      </button>
+                      <button type="button" style={delBtnStyle} onClick={() => handleDeleteUser(id)}>
+                        Delete
+                      </button>
+                    </div>
+                  </>
+                )}
               </li>
             );
           })}
@@ -291,6 +434,7 @@ export default function App() {
         <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
           {filteredProducts.map((p, idx) => {
             const id = p.productId ?? p.id;
+            const isEditing = editingProductId === id;
             return (
               <li
                 key={id ?? idx}
@@ -298,19 +442,50 @@ export default function App() {
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
+                  gap: "8px",
                   padding: "8px 0",
                   borderBottom: "1px solid #27272a",
                 }}
               >
-                <span>{p.name ?? p.productName} {p.price ? `— ₹${p.price}` : ""}</span>
-                <div style={{ display: "flex", gap: "8px" }}>
-                  <button type="button" style={wishBtnStyle} onClick={() => handleAddToWishlist(p)}>
-                    + Wishlist
-                  </button>
-                  <button type="button" style={delBtnStyle} onClick={() => handleDeleteProduct(id)}>
-                    Delete
-                  </button>
-                </div>
+                {isEditing ? (
+                  <>
+                    <input
+                      type="text"
+                      value={editProductName}
+                      onChange={(e) => setEditProductName(e.target.value)}
+                      style={inputStyle}
+                    />
+                    <input
+                      type="number"
+                      value={editProductPrice}
+                      onChange={(e) => setEditProductPrice(e.target.value)}
+                      style={inputStyle}
+                    />
+                    <div style={{ display: "flex", gap: "6px" }}>
+                      <button type="button" style={saveBtnStyle} onClick={() => handleUpdateProduct(id)}>
+                        Save
+                      </button>
+                      <button type="button" style={cancelBtnStyle} onClick={() => setEditingProductId(null)}>
+                        Cancel
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <span>{p.name ?? p.productName} {p.price !== undefined && p.price !== "" ? `— ₹${p.price}` : ""}</span>
+                    <div style={{ display: "flex", gap: "8px" }}>
+                      <button type="button" style={editBtnStyle} onClick={() => startEditProduct(p)}>
+                        Edit
+                      </button>
+                      <button type="button" style={wishBtnStyle} onClick={() => handleAddToWishlist(p)}>
+                        + Wishlist
+                      </button>
+                      <button type="button" style={delBtnStyle} onClick={() => handleDeleteProduct(id)}>
+                        Delete
+                      </button>
+                    </div>
+                  </>
+                )}
               </li>
             );
           })}
@@ -336,7 +511,7 @@ export default function App() {
                     borderBottom: "1px solid #27272a",
                   }}
                 >
-                  <span>{w.name ?? w.productName} {w.price ? `— ₹${w.price}` : ""}</span>
+                  <span>{w.name ?? w.productName} {w.price !== undefined && w.price !== "" ? `— ₹${w.price}` : ""}</span>
                   <button type="button" style={delBtnStyle} onClick={() => handleRemoveFromWishlist(id)}>
                     Remove
                   </button>
