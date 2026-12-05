@@ -29,6 +29,15 @@ const btnStyle = {
   fontWeight: "600",
 };
 
+const wishBtnStyle = {
+  padding: "5px 10px",
+  borderRadius: "6px",
+  border: "1px solid #eab308",
+  background: "transparent",
+  color: "#fde047",
+  cursor: "pointer",
+};
+
 const delBtnStyle = {
   padding: "5px 10px",
   borderRadius: "6px",
@@ -41,6 +50,8 @@ const delBtnStyle = {
 export default function App() {
   const [users, setUsers] = useState([]);
   const [products, setProducts] = useState([]);
+  const [wishlist, setWishlist] = useState([]);
+  const [searchTerm, setSearchTerm] = useState("");
   const [error, setError] = useState("");
   const [statusMsg, setStatusMsg] = useState("");
 
@@ -152,17 +163,56 @@ export default function App() {
       if (!res.ok) throw new Error(`Delete Product failed (HTTP ${res.status})`);
 
       setStatusMsg("Product deleted successfully!");
+      setWishlist((prev) => prev.filter((item) => (item.productId ?? item.id) !== id));
       loadProducts();
     } catch (err) {
       setError(err.message);
     }
   };
 
+  const handleAddToWishlist = (product) => {
+    const id = product.productId ?? product.id;
+    const alreadyExists = wishlist.some((item) => (item.productId ?? item.id) === id);
+    if (alreadyExists) {
+      setStatusMsg("Already in Wishlist!");
+      return;
+    }
+    setWishlist((prev) => [...prev, product]);
+    setStatusMsg(`${product.name ?? product.productName} added to Wishlist!`);
+  };
+
+  const handleRemoveFromWishlist = (id) => {
+    setWishlist((prev) => prev.filter((item) => (item.productId ?? item.id) !== id));
+    setStatusMsg("Removed from Wishlist!");
+  };
+
+  const query = searchTerm.trim().toLowerCase();
+  const filteredUsers = users.filter((u) => {
+    const name = (u.name ?? u.username ?? "").toLowerCase();
+    const email = (u.email ?? "").toLowerCase();
+    return name.includes(query) || email.includes(query);
+  });
+
+  const filteredProducts = products.filter((p) => {
+    const name = (p.name ?? p.productName ?? "").toLowerCase();
+    return name.includes(query);
+  });
+
   return (
     <div style={{ padding: "24px", fontFamily: "sans-serif", maxWidth: "720px", margin: "0 auto" }}>
       <h1 style={{ marginBottom: "16px" }}>Ecommerce Store</h1>
       {statusMsg && <p style={{ color: "#4ade80", fontWeight: "600" }}>{statusMsg}</p>}
       {error && <p style={{ color: "#f87171", fontWeight: "600" }}>Error: {error}</p>}
+
+      <div style={boxStyle}>
+        <input
+          type="text"
+          placeholder="Search users or products..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          style={{ ...inputStyle, width: "100%", boxSizing: "border-box" }}
+        />
+      </div>
 
       <div style={boxStyle}>
         <h2 style={{ marginTop: 0 }}>Add User</h2>
@@ -188,9 +238,9 @@ export default function App() {
       </div>
 
       <div style={boxStyle}>
-        <h2 style={{ marginTop: 0 }}>Users ({users.length})</h2>
+        <h2 style={{ marginTop: 0 }}>Users ({filteredUsers.length})</h2>
         <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-          {users.map((u, idx) => {
+          {filteredUsers.map((u, idx) => {
             const id = u.userId ?? u.id;
             return (
               <li
@@ -237,9 +287,9 @@ export default function App() {
       </div>
 
       <div style={boxStyle}>
-        <h2 style={{ marginTop: 0 }}>Products ({products.length})</h2>
+        <h2 style={{ marginTop: 0 }}>Products ({filteredProducts.length})</h2>
         <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
-          {products.map((p, idx) => {
+          {filteredProducts.map((p, idx) => {
             const id = p.productId ?? p.id;
             return (
               <li
@@ -253,13 +303,48 @@ export default function App() {
                 }}
               >
                 <span>{p.name ?? p.productName} {p.price ? `— ₹${p.price}` : ""}</span>
-                <button type="button" style={delBtnStyle} onClick={() => handleDeleteProduct(id)}>
-                  Delete
-                </button>
+                <div style={{ display: "flex", gap: "8px" }}>
+                  <button type="button" style={wishBtnStyle} onClick={() => handleAddToWishlist(p)}>
+                    + Wishlist
+                  </button>
+                  <button type="button" style={delBtnStyle} onClick={() => handleDeleteProduct(id)}>
+                    Delete
+                  </button>
+                </div>
               </li>
             );
           })}
         </ul>
+      </div>
+
+      <div style={boxStyle}>
+        <h2 style={{ marginTop: 0 }}>Wishlist ({wishlist.length})</h2>
+        {wishlist.length === 0 ? (
+          <p style={{ color: "#a1a1aa", margin: 0 }}>No items in wishlist yet.</p>
+        ) : (
+          <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+            {wishlist.map((w, idx) => {
+              const id = w.productId ?? w.id;
+              return (
+                <li
+                  key={id ?? idx}
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    padding: "8px 0",
+                    borderBottom: "1px solid #27272a",
+                  }}
+                >
+                  <span>{w.name ?? w.productName} {w.price ? `— ₹${w.price}` : ""}</span>
+                  <button type="button" style={delBtnStyle} onClick={() => handleRemoveFromWishlist(id)}>
+                    Remove
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </div>
   );
