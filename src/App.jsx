@@ -3,8 +3,25 @@ import { useEffect, useState } from "react";
 const API_BASE = "http://localhost:3031/api";
 const WISHLIST_API = `${API_BASE}/wishlists`;
 const WISHLIST_ITEMS_API = `${API_BASE}/wishlist-items`;
+const CART_API = `${API_BASE}/carts`;
+const CART_ITEMS_API = `${API_BASE}/cart-items`;
 
-const getProductId = (product) => product?.productId ?? product?.id;
+const getUserId = (u) => u?.userId ?? u?.id;
+const getProductId = (p) => p?.productId ?? p?.id;
+const getWishlistId = (w) => w?.wishlistId ?? w?.id;
+const getWishlistItemId = (item) => item?.wishlistItemId ?? item?.id;
+const getCartId = (c) => c?.cartId ?? c?.id;
+const getCartItemId = (item) => item?.cartItemId ?? item?.id;
+
+const parseJsonSafe = async (res) => {
+  const text = await res.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+};
 
 const boxStyle = {
   background: "#18181b",
@@ -70,6 +87,25 @@ const wishBtnStyle = {
   cursor: "pointer",
 };
 
+const cartBtnStyle = {
+  padding: "5px 10px",
+  borderRadius: "6px",
+  border: "1px solid #22c55e",
+  background: "transparent",
+  color: "#86efac",
+  cursor: "pointer",
+};
+
+const qtyBtnStyle = {
+  padding: "2px 8px",
+  borderRadius: "6px",
+  border: "1px solid #52525b",
+  background: "#27272a",
+  color: "#fff",
+  cursor: "pointer",
+  fontWeight: "600",
+};
+
 const delBtnStyle = {
   padding: "5px 10px",
   borderRadius: "6px",
@@ -84,6 +120,8 @@ export default function App() {
   const [products, setProducts] = useState([]);
   const [wishlist, setWishlist] = useState(null);
   const [wishlistItems, setWishlistItems] = useState([]);
+  const [cart, setCart] = useState(null);
+  const [cartItems, setCartItems] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [error, setError] = useState("");
@@ -136,19 +174,20 @@ export default function App() {
       const wishlists = await wishRes.json();
       const list = Array.isArray(wishlists) ? wishlists : [];
 
-      const currentUserId = activeUser?.userId ?? activeUser?.id;
-      let activeWishlist = currentUserId
-        ? list.find((w) => (w.user?.userId ?? w.user?.id) === currentUserId)
-        : list[0];
+      const activeUserId = getUserId(activeUser);
+      let activeWishlist =
+        activeUserId != null
+          ? list.find((w) => getUserId(w.user) === activeUserId)
+          : list[0];
 
-      if (!activeWishlist && currentUserId) {
+      if (!activeWishlist && activeUserId != null) {
         const createRes = await fetch(WISHLIST_API, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user: { userId: currentUserId } }),
+          body: JSON.stringify({ user: { userId: activeUserId } }),
         });
         if (createRes.ok) {
-          activeWishlist = await createRes.json();
+          activeWishlist = await parseJsonSafe(createRes);
         }
       }
 
@@ -159,12 +198,13 @@ export default function App() {
       const allItems = await itemsRes.json();
       const itemsList = Array.isArray(allItems) ? allItems : [];
 
-      const activeWishlistId = activeWishlist?.wishlistId ?? activeWishlist?.id;
-      const filteredItems = activeWishlistId
-        ? itemsList.filter(
-            (item) => (item.wishlist?.wishlistId ?? item.wishlist?.id) === activeWishlistId
-          )
-        : itemsList;
+      const activeWishlistId = getWishlistId(activeWishlist);
+      const filteredItems =
+        activeWishlistId != null
+          ? itemsList.filter(
+              (item) => (item.wishlistId ?? getWishlistId(item.wishlist)) === activeWishlistId
+            )
+          : itemsList;
 
       setWishlistItems(filteredItems);
     } catch (err) {
@@ -172,15 +212,65 @@ export default function App() {
     }
   };
 
+  const fetchCartData = async (activeUser = currentUser) => {
+    try {
+      const cartRes = await fetch(CART_API);
+      if (!cartRes.ok) return;
+      const carts = await cartRes.json();
+      const list = Array.isArray(carts) ? carts : [];
+
+      const activeUserId = getUserId(activeUser);
+      let activeCart =
+        activeUserId != null
+          ? list.find((c) => getUserId(c.user) === activeUserId)
+          : list[0];
+
+      if (!activeCart && activeUserId != null) {
+        const createRes = await fetch(CART_API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            createdAt: new Date().toISOString(),
+            user: { userId: activeUserId },
+          }),
+        });
+        if (createRes.ok) {
+          activeCart = await parseJsonSafe(createRes);
+        }
+      }
+
+      setCart(activeCart || null);
+
+      const itemsRes = await fetch(CART_ITEMS_API);
+      if (!itemsRes.ok) return;
+      const allItems = await itemsRes.json();
+      const itemsList = Array.isArray(allItems) ? allItems : [];
+
+      const activeCartId = getCartId(activeCart);
+      const filteredItems =
+        activeCartId != null
+          ? itemsList.filter(
+              (item) => (item.cartId ?? getCartId(item.cart)) === activeCartId
+            )
+          : itemsList;
+
+      setCartItems(filteredItems);
+    } catch (err) {
+      console.error("Cart load error:", err);
+    }
+  };
+
   useEffect(() => {
     loadUsers();
     loadProducts();
     fetchWishlistData(null);
+    fetchCartData(null);
   }, []);
 
   useEffect(() => {
     if (currentUser) {
       fetchWishlistData(currentUser);
+      fetchCartData(currentUser);
     }
   }, [currentUser]);
 
@@ -207,8 +297,7 @@ export default function App() {
   };
 
   const startEditUser = (u) => {
-    const id = u.userId ?? u.id;
-    setEditingUserId(id);
+    setEditingUserId(getUserId(u));
     setEditUserName(u.name ?? u.username ?? "");
     setEditUserEmail(u.email ?? "");
     setError("");
@@ -281,8 +370,7 @@ export default function App() {
   };
 
   const startEditProduct = (p) => {
-    const id = getProductId(p);
-    setEditingProductId(id);
+    setEditingProductId(getProductId(p));
     setEditProductName(p.name ?? p.productName ?? "");
     setEditProductPrice(p.price ?? "");
     setError("");
@@ -295,13 +383,12 @@ export default function App() {
     setStatusMsg("");
 
     try {
-      const updatedPrice = Number(editProductPrice);
       const res = await fetch(`${API_BASE}/products/${id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           name: editProductName,
-          price: updatedPrice,
+          price: Number(editProductPrice),
         }),
       });
       if (!res.ok) throw new Error(`Update Product failed (HTTP ${res.status})`);
@@ -310,6 +397,7 @@ export default function App() {
       setStatusMsg("Product updated successfully!");
       loadProducts();
       fetchWishlistData(currentUser);
+      fetchCartData(currentUser);
     } catch (err) {
       setError(err.message);
     }
@@ -330,6 +418,7 @@ export default function App() {
       setStatusMsg("Product deleted successfully!");
       loadProducts();
       fetchWishlistData(currentUser);
+      fetchCartData(currentUser);
     } catch (err) {
       setError(err.message);
     }
@@ -337,37 +426,37 @@ export default function App() {
 
   const handleAddToWishlist = async (product) => {
     const prodId = getProductId(product);
-    if (!prodId) return;
+    if (prodId == null) return;
 
     setError("");
     setStatusMsg("");
 
     const alreadyExists = wishlistItems.some(
-      (item) => (item.product?.productId ?? item.product?.id) === prodId
+      (item) => getProductId(item.product) === prodId
     );
     if (alreadyExists) {
       setStatusMsg("Already in Wishlist!");
       return;
     }
 
-    let activeWishlistId = wishlist?.wishlistId ?? wishlist?.id;
-    const currentUserId = currentUser?.userId ?? currentUser?.id;
+    let activeWishlistId = getWishlistId(wishlist);
+    const activeUserId = getUserId(currentUser);
 
     try {
-      if (!activeWishlistId && currentUserId) {
+      if (activeWishlistId == null && activeUserId != null) {
         const createRes = await fetch(WISHLIST_API, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user: { userId: currentUserId } }),
+          body: JSON.stringify({ user: { userId: activeUserId } }),
         });
         if (createRes.ok) {
-          const created = await createRes.json();
+          const created = await parseJsonSafe(createRes);
           setWishlist(created);
-          activeWishlistId = created?.wishlistId ?? created?.id;
+          activeWishlistId = getWishlistId(created);
         }
       }
 
-      if (!activeWishlistId) {
+      if (activeWishlistId == null) {
         setError("Active wishlist not found");
         return;
       }
@@ -377,33 +466,24 @@ export default function App() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           wishlist: { wishlistId: activeWishlistId },
-          product: { id: prodId, productId: prodId },
+          product: { id: prodId },
         }),
       });
       if (!res.ok) throw new Error(`Add Wishlist failed (HTTP ${res.status})`);
 
-      const rawText = await res.text();
-      let savedItem = {};
-      if (rawText) {
-        try {
-          savedItem = JSON.parse(rawText);
-        } catch {
-          savedItem = {};
-        }
-      }
-
+      const savedItem = (await parseJsonSafe(res)) || {};
       const fullItem = {
         ...savedItem,
+        wishlist: savedItem.wishlist ?? { wishlistId: activeWishlistId },
         product: {
-          ...(savedItem?.product && typeof savedItem.product === "object" ? savedItem.product : {}),
+          ...(savedItem.product && typeof savedItem.product === "object" ? savedItem.product : {}),
           id: prodId,
-          productId: prodId,
           name:
-            savedItem?.product?.name ??
-            savedItem?.product?.productName ??
+            savedItem.product?.name ??
+            savedItem.product?.productName ??
             product.name ??
             product.productName,
-          price: savedItem?.product?.price ?? product.price,
+          price: savedItem.product?.price ?? product.price,
         },
       };
 
@@ -415,6 +495,7 @@ export default function App() {
   };
 
   const handleRemoveFromWishlist = async (wishlistItemId) => {
+    if (wishlistItemId == null) return;
     setError("");
     setStatusMsg("");
 
@@ -425,9 +506,191 @@ export default function App() {
       if (!res.ok) throw new Error(`Remove Wishlist failed (HTTP ${res.status})`);
 
       setWishlistItems((prev) =>
-        prev.filter((item) => (item.wishlistItemId ?? item.id) !== wishlistItemId)
+        prev.filter((item) => getWishlistItemId(item) !== wishlistItemId)
       );
       setStatusMsg("Removed from Wishlist!");
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleAddToCart = async (product) => {
+    const prodId = getProductId(product);
+    if (prodId == null) return;
+
+    setError("");
+    setStatusMsg("");
+
+    const unitPrice = Number(product.price ?? 0);
+    let activeCartId = getCartId(cart);
+    const activeUserId = getUserId(currentUser);
+
+    try {
+      if (activeCartId == null && activeUserId != null) {
+        const createRes = await fetch(CART_API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            createdAt: new Date().toISOString(),
+            user: { userId: activeUserId },
+          }),
+        });
+        if (createRes.ok) {
+          const created = await parseJsonSafe(createRes);
+          setCart(created);
+          activeCartId = getCartId(created);
+        }
+      }
+
+      if (activeCartId == null) {
+        setError("Active cart not found");
+        return;
+      }
+
+      const existingItem = cartItems.find(
+        (item) => getProductId(item.product) === prodId
+      );
+
+      if (existingItem) {
+        const existingId = getCartItemId(existingItem);
+        const nextQty = (Number(existingItem.quantity) || 1) + 1;
+        const itemPrice = Number(existingItem.price ?? unitPrice);
+
+        const res = await fetch(`${CART_ITEMS_API}/${existingId}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            quantity: nextQty,
+            price: itemPrice,
+            cart: { cartId: activeCartId },
+            product: { id: prodId },
+          }),
+        });
+        if (!res.ok) throw new Error(`Update Cart item failed (HTTP ${res.status})`);
+
+        const updatedItem = await parseJsonSafe(res);
+        setCartItems((prev) =>
+          prev.map((item) =>
+            getCartItemId(item) === existingId
+              ? {
+                  ...item,
+                  ...(updatedItem && typeof updatedItem === "object" ? updatedItem : {}),
+                  quantity: updatedItem?.quantity ?? nextQty,
+                  price: updatedItem?.price ?? itemPrice,
+                  product: item.product,
+                }
+              : item
+          )
+        );
+        setStatusMsg(`${product.name ?? product.productName} quantity updated (${nextQty}) in Cart!`);
+        return;
+      }
+
+      const res = await fetch(CART_ITEMS_API, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          quantity: 1,
+          price: unitPrice,
+          cart: { cartId: activeCartId },
+          product: { id: prodId },
+        }),
+      });
+      if (!res.ok) throw new Error(`Add Cart item failed (HTTP ${res.status})`);
+
+      const savedItem = (await parseJsonSafe(res)) || {};
+      const fullItem = {
+        ...savedItem,
+        quantity: savedItem.quantity ?? 1,
+        price: savedItem.price ?? unitPrice,
+        cart: savedItem.cart ?? { cartId: activeCartId },
+        product: {
+          ...(savedItem.product && typeof savedItem.product === "object" ? savedItem.product : {}),
+          id: prodId,
+          name:
+            savedItem.product?.name ??
+            savedItem.product?.productName ??
+            product.name ??
+            product.productName,
+          price: savedItem.product?.price ?? unitPrice,
+        },
+      };
+
+      setCartItems((prev) => [...prev, fullItem]);
+      setStatusMsg(`${product.name ?? product.productName} added to Cart!`);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleUpdateCartQuantity = async (item, delta) => {
+    const itemId = getCartItemId(item);
+    if (itemId == null) return;
+
+    setError("");
+    setStatusMsg("");
+
+    const currentQty = Number(item.quantity) || 1;
+    const nextQty = currentQty + delta;
+
+    if (nextQty < 1) {
+      await handleRemoveFromCart(itemId);
+      return;
+    }
+
+    const activeCartId = item.cartId ?? getCartId(item.cart) ?? getCartId(cart);
+    const prodId = getProductId(item.product) ?? item.productId;
+    const unitPrice = Number(item.price ?? item.product?.price ?? 0);
+
+    try {
+      const res = await fetch(`${CART_ITEMS_API}/${itemId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          quantity: nextQty,
+          price: unitPrice,
+          ...(activeCartId != null ? { cart: { cartId: activeCartId } } : {}),
+          ...(prodId != null ? { product: { id: prodId } } : {}),
+        }),
+      });
+      if (!res.ok) throw new Error(`Update Cart quantity failed (HTTP ${res.status})`);
+
+      const updated = (await parseJsonSafe(res)) || {};
+      setCartItems((prev) =>
+        prev.map((ci) =>
+          getCartItemId(ci) === itemId
+            ? {
+                ...ci,
+                ...(typeof updated === "object" ? updated : {}),
+                quantity: updated.quantity ?? nextQty,
+                price: updated.price ?? unitPrice,
+                product: ci.product,
+              }
+            : ci
+        )
+      );
+      setStatusMsg(`Cart quantity updated (${nextQty})!`);
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleRemoveFromCart = async (cartItemId) => {
+    if (cartItemId == null) return;
+
+    setError("");
+    setStatusMsg("");
+
+    try {
+      const res = await fetch(`${CART_ITEMS_API}/${cartItemId}`, {
+        method: "DELETE",
+      });
+      if (!res.ok) throw new Error(`Remove Cart item failed (HTTP ${res.status})`);
+
+      setCartItems((prev) =>
+        prev.filter((item) => getCartItemId(item) !== cartItemId)
+      );
+      setStatusMsg("Removed from Cart!");
     } catch (err) {
       setError(err.message);
     }
@@ -444,6 +707,12 @@ export default function App() {
     const name = (p.name ?? p.productName ?? "").toLowerCase();
     return name.includes(query);
   });
+
+  const cartTotal = cartItems.reduce((sum, item) => {
+    const qty = Number(item.quantity) || 1;
+    const unitPrice = Number(item.price ?? item.product?.price ?? 0);
+    return sum + qty * unitPrice;
+  }, 0);
 
   return (
     <div style={{ padding: "24px", fontFamily: "sans-serif", maxWidth: "720px", margin: "0 auto" }}>
@@ -488,7 +757,7 @@ export default function App() {
         <h2 style={{ marginTop: 0 }}>Users ({filteredUsers.length})</h2>
         <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
           {filteredUsers.map((u, idx) => {
-            const id = u.userId ?? u.id;
+            const id = getUserId(u);
             const isEditing = editingUserId === id;
             return (
               <li
@@ -618,6 +887,9 @@ export default function App() {
                       <button type="button" style={wishBtnStyle} onClick={() => handleAddToWishlist(p)}>
                         + Wishlist
                       </button>
+                      <button type="button" style={cartBtnStyle} onClick={() => handleAddToCart(p)}>
+                        + Cart
+                      </button>
                       <button type="button" style={delBtnStyle} onClick={() => handleDeleteProduct(id)}>
                         Delete
                       </button>
@@ -637,7 +909,7 @@ export default function App() {
         ) : (
           <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
             {wishlistItems.map((item, idx) => {
-              const itemId = item.wishlistItemId ?? item.id;
+              const itemId = getWishlistItemId(item);
               const prod = item.product ?? item;
               const prodName = prod.name ?? prod.productName ?? "Item";
               const prodPrice = prod.price;
@@ -660,6 +932,71 @@ export default function App() {
               );
             })}
           </ul>
+        )}
+      </div>
+
+      <div style={boxStyle}>
+        <h2 style={{ marginTop: 0 }}>Cart ({cartItems.length})</h2>
+        {cartItems.length === 0 ? (
+          <p style={{ color: "#a1a1aa", margin: 0 }}>No items in cart yet.</p>
+        ) : (
+          <>
+            <ul style={{ listStyle: "none", padding: 0, margin: 0 }}>
+              {cartItems.map((item, idx) => {
+                const itemId = getCartItemId(item);
+                const prod = item.product ?? item;
+                const prodName = prod.name ?? prod.productName ?? "Item";
+                const qty = Number(item.quantity) || 1;
+                const unitPrice = Number(item.price ?? prod.price ?? 0);
+                const subtotal = qty * unitPrice;
+
+                return (
+                  <li
+                    key={itemId ?? idx}
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      gap: "8px",
+                      padding: "8px 0",
+                      borderBottom: "1px solid #27272a",
+                    }}
+                  >
+                    <span>
+                      {prodName} — ₹{unitPrice} × {qty} = <strong>₹{subtotal}</strong>
+                    </span>
+                    <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                      <button
+                        type="button"
+                        style={qtyBtnStyle}
+                        onClick={() => handleUpdateCartQuantity(item, -1)}
+                      >
+                        -
+                      </button>
+                      <span>{qty}</span>
+                      <button
+                        type="button"
+                        style={qtyBtnStyle}
+                        onClick={() => handleUpdateCartQuantity(item, 1)}
+                      >
+                        +
+                      </button>
+                      <button
+                        type="button"
+                        style={delBtnStyle}
+                        onClick={() => handleRemoveFromCart(itemId)}
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+            <p style={{ marginTop: "12px", marginBottom: 0, fontWeight: "700", textAlign: "right" }}>
+              Total: ₹{cartTotal}
+            </p>
+          </>
         )}
       </div>
     </div>
